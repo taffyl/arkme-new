@@ -375,9 +375,8 @@ export default function Home({ currentPage, onNavigate }: HomeProps) {
     analyzeAndCreateArrangement,
     parseTimeString,
     convertPriority,
-    isAnalyzing: isArrangementAnalyzing,
+    isAnalyzing: _isArrangementAnalyzing,
     removeNotification,
-    addNotification,
   } = useArrangementAnalyzer();
 
   const unreadAiConversationCount = Math.max(
