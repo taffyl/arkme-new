@@ -1,0 +1,4 @@
+2026-05-17 04:04:24,876 - agent - INFO - prompt_loader.py:19 - [load_system_prompt]加载系统提示词成功
+2026-05-17 04:04:42,873 - agent - INFO - middleware.py:59 - [模型调用]开始执行模型，带有 1 条消息
+2026-05-17 04:04:42,874 - agent - INFO - middleware.py:60 - [模型调用]消息内容: list:[HumanMessage(content='明天上午要去医院', additional_kwargs={'data': {'user_authority': 'read'}}, response_metadata={}, id='a1fe8fcd-8e49-4307-9b57-fdc4150fa0d6')]
+2026-05-17 04:07:22,011 - agent - INFO - prompt_loader.py:19 - [load_system_prompt]加载系统提示词成功

@@ -1,0 +1,5 @@
+chat_model_name: gemini-3.1-flash-lite-preview-c
+embedding_model_name: text-embedding-v4
+base_url: https://rinkoai.com/v1
+
+

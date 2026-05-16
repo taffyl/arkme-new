@@ -5,7 +5,12 @@ import ChatInput from "@/components/ChatInput";
 import ChatList from "@/components/ChatList";
 import RecordDetailSheet from "@/components/RecordDetailSheet";
 import RecordFullDetailScreen from "@/components/RecordFullDetailScreen";
+import { ArrangementToast } from "@/components/ArrangementToast";
 import Records from "@/pages/Records";
+import ArrangementPage from "@/pages/Arrangement";
+import { useArrangementAnalyzer } from "@/hooks/useArrangementAnalyzer";
+import { readArrangements, writeArrangements } from "@/data/arrangements";
+import type { ArrangementItem } from "@/types/arrangement";
 import { aiConversationLogEntries } from "@/data/aiConversationLog";
 import { useCandidateProfile } from "@/data/candidateProfile";
 import {
@@ -57,6 +62,7 @@ type TabItem = {
 
 const tabs: TabItem[] = [
   { key: "records" },
+  { key: "arrangement" },
   { key: "insight" },
   { key: "mine" },
 ];
@@ -363,6 +369,16 @@ export default function Home({ currentPage, onNavigate }: HomeProps) {
     React.useState<TestReadState>(getInitialTestReadState);
   const initializedBrowserNotificationMessagesRef = React.useRef(false);
   const browserNotifiedMessageIdsRef = React.useRef<Set<string>>(new Set());
+
+  const {
+    notifications: arrangementNotifications,
+    analyzeAndCreateArrangement,
+    parseTimeString,
+    convertPriority,
+    isAnalyzing: isArrangementAnalyzing,
+    removeNotification,
+    addNotification,
+  } = useArrangementAnalyzer();
 
   const unreadAiConversationCount = Math.max(
     0,
@@ -757,7 +773,7 @@ export default function Home({ currentPage, onNavigate }: HomeProps) {
     });
   }, []);
 
-  const createSelfRecord = React.useCallback((content: string) => {
+  const createSelfRecord = React.useCallback(async (content: string) => {
     const timestamp = Date.now();
     setCreatedSelfRecords((prev) => {
       const nextRecords = [
@@ -773,7 +789,30 @@ export default function Home({ currentPage, onNavigate }: HomeProps) {
       persistCreatedSelfRecords(nextRecords);
       return nextRecords;
     });
-  }, []);
+
+    // 分析消息并创建安排
+    const arrangementData = await analyzeAndCreateArrangement(content, "self");
+    if (arrangementData) {
+      // 创建安排记录
+      const newArrangement: ArrangementItem = {
+        uid: `arr-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+        title: arrangementData.name,
+        content: arrangementData.discription,
+        dateTime: parseTimeString(arrangementData.time) || timestamp,
+        location: arrangementData.address === "待定" ? "" : arrangementData.address,
+        participants: [],
+        priority: convertPriority(arrangementData.priority),
+        status: "pending",
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+      
+      // 读取现有安排并添加新的
+      const existingArrangements = readArrangements();
+      const nextArrangements = [newArrangement, ...existingArrangements];
+      writeArrangements(nextArrangements);
+    }
+  }, [analyzeAndCreateArrangement, parseTimeString, convertPriority]);
 
   const createRecordExtension = React.useCallback((parentRecord: RecordItem, content: string) => {
     const timestamp = Date.now();
@@ -1023,7 +1062,7 @@ export default function Home({ currentPage, onNavigate }: HomeProps) {
     );
   }, [homeMessagePreview, openTestConversation]);
 
-  const createTestReply = React.useCallback((summary: TestConversationSummary, content: string) => {
+  const createTestReply = React.useCallback(async (summary: TestConversationSummary, content: string) => {
     const reply = createTestReplyMessage(
       summary.conversationId,
       content,
@@ -1036,7 +1075,30 @@ export default function Home({ currentPage, onNavigate }: HomeProps) {
     });
     markTestConversationAsRead(summary.conversationId);
     setTestConversationTargetUid(`test-${reply.id}`);
-  }, [markTestConversationAsRead]);
+
+    // 分析消息并创建安排
+    const arrangementData = await analyzeAndCreateArrangement(content, "test");
+    if (arrangementData) {
+      const timestamp = Date.now();
+      const newArrangement: ArrangementItem = {
+        uid: `arr-${timestamp}-${Math.random().toString(36).slice(2, 9)}`,
+        title: arrangementData.name,
+        content: arrangementData.discription,
+        dateTime: parseTimeString(arrangementData.time) || timestamp,
+        location: arrangementData.address === "待定" ? "" : arrangementData.address,
+        participants: [],
+        priority: convertPriority(arrangementData.priority),
+        status: "pending",
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+      
+      // 读取现有安排并添加新的
+      const existingArrangements = readArrangements();
+      const nextArrangements = [newArrangement, ...existingArrangements];
+      writeArrangements(nextArrangements);
+    }
+  }, [markTestConversationAsRead, analyzeAndCreateArrangement, parseTimeString, convertPriority]);
 
   const openSourceConversation = React.useCallback(
     (source: RecordSourceConversation) => {
@@ -1170,6 +1232,10 @@ export default function Home({ currentPage, onNavigate }: HomeProps) {
       );
     }
 
+    if (currentPage === "arrangement") {
+      return <ArrangementPage />;
+    }
+
     if (currentPage === "insight") {
       return <InsightPreview />;
     }
@@ -1235,6 +1301,10 @@ export default function Home({ currentPage, onNavigate }: HomeProps) {
             record={recordSnapshot}
             onClose={() => setRecordSnapshot(null)}
             onOpenSource={openSourceConversation}
+          />
+          <ArrangementToast
+            notifications={arrangementNotifications.map(n => ({ ...n, type: n.type === "error" ? "warning" : n.type }))}
+            onDismiss={removeNotification}
           />
         </div>
       }
@@ -3430,6 +3500,7 @@ function ThemePreview({ mode }: { mode: ResolvedTheme }) {
 
 function getTabLabel(page: PageType, t: ReturnType<typeof usePreferences>["t"]) {
   if (page === "records") return t("tabs.records");
+  if (page === "arrangement") return t("tabs.arrangement");
   if (page === "insight") return t("tabs.insight");
   return t("tabs.mine");
 }
